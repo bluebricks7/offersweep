@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<!-- Stand-in for Chase's offers page with one card. MODE is what the page does after an offer is added. -->
+<meta name="viewport" content="width=device-width">
+<body><div id="root"></div>
+<script>
+const MODE = '__MODE__', COUNT = __COUNT__;
+const HUB = '#/dashboard/merchantOffers/offer-hub?accountId=123456789';
+const DETAILS = '#/dashboard/merchantOffers/offer-details?offerId=';
+const root = document.getElementById('root'), sleep = ms => new Promise(r => setTimeout(r, ms));
+let busy = false, view = '', first = true;
+
+const post = async offer => (await fetch('/svc/offers/add?offer=' + offer, {method: 'POST'})).ok;
+const load = async () => (await fetch('/svc/offers/list')).json();
+
+function tile(offer, added) {
+  const t = document.createElement('div');
+  t.dataset.cy = t.dataset.testid = 'commerce-tile';
+  t.setAttribute('role', 'button');
+  t.setAttribute('aria-label', (added ? 'Success Added ' : 'Add offer ') + 'Shop' + offer);
+  t.innerHTML = 'Shop' + offer + (added ? '<i data-cy="offer-tile-alert-container-success">Added</i>'
+    : '<svg width="20" height="20" data-cy="commerce-tile-button"><circle r="9" cx="9" cy="9"/></svg>');
+  if (!added) t.onclick = () => add(offer, t);
+  return t;
+}
+
+async function hub() {
+  view = 'hub';
+  root.textContent = 'Loading';
+  const added = await load();
+  await sleep(400);
+  if (view == 'hub') root.replaceChildren(...[...Array(COUNT).keys()].map(o => tile(o, added.includes(o))));
+}
+
+async function details() {
+  view = 'details';
+  const added = await load();
+  root.innerHTML = MODE == 'view changes without a back button' ? '<h1>Offer details</h1>' : '<button>Back</button><h1>Offer details</h1>';
+  const back = root.querySelector('button');
+  if (back) back.onclick = () => {
+    if (MODE == 'opens a page in place') history.back();
+    else { if (MODE == 'view changes by itself') hub(); location.hash = HUB }
+  };
+  [...Array(COUNT).keys()].filter(o => !added.includes(o)).slice(-3).forEach(o => root.append(tile(o, false)));
+}
+
+async function add(offer, t) {
+  if (MODE == 'ignores clicks while busy') { if (busy) return; busy = true }
+  if (MODE == 'adds on the details page') { location.hash = DETAILS + offer; return }
+  const ok = await post(offer);
+  await sleep(150);
+  if (!ok) return;
+  if (MODE == 'updates in place') t.replaceWith(tile(offer, true));
+  if (MODE == 'reloads') location.reload();
+  if (MODE == 'goes to another page') location.href = '/web/auth/other?x=1' + DETAILS + offer;
+  if (['reloads on the details page', 'reloads on the way back', 'ignores clicks while busy', 'signs out'].includes(MODE))
+    location.hash = DETAILS + offer;
+  if (MODE == 'opens a page in place') { history.pushState({}, '', DETAILS + offer); details() }
+  if (MODE.startsWith('view changes')) { details(); location.hash = DETAILS + offer }
+  if (MODE == 'signs out' && (await load()).length >= 10) location.href = '/web/auth/logoff';
+}
+
+async function route() {
+  const here = location.hash, again = !first;
+  busy = first = false;
+  if (here.includes('offer-details')) {
+    if (MODE == 'reloads on the details page' && again) { location.reload(); return }
+    if (MODE == 'adds on the details page') await post(here.split('offerId=')[1]);
+    details();
+  } else if (here.includes('offer-hub')) {
+    if (MODE == 'reloads on the way back' && again) { location.reload(); return }
+    hub();
+  } else root.textContent = 'Accounts';
+}
+addEventListener('hashchange', route);
+addEventListener('popstate', () => { if (MODE == 'opens a page in place') route() });
+route();
+</script>

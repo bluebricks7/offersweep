@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<!-- Stand-ins for the other banks' offers pages, next to buttons that must never be clicked. -->
+<meta name="viewport" content="width=device-width">
+<body>
+<button class="no">Enroll in Autopay</button><button class="no">Activate card</button><a class="no" href="#z">Add account</a>
+<div id="list"></div>
+<script>
+window.added = 0;
+window.wrong = [];
+const at = name => location.hostname.includes(name), list = document.getElementById('list');
+document.querySelectorAll('.no').forEach(e => e.onclick = () => wrong.push(e.textContent));
+
+function deal(parent, html, click) {
+  const d = document.createElement('div');
+  d.innerHTML = html;
+  const b = d.querySelector('button');
+  b.onclick = () => click ? click() : (added++, b.textContent = 'Added', b.className = '', b.removeAttribute('data-testid'));
+  parent.append(d);
+}
+for (let i = 0; i < 6; i++) {
+  if (at('americanexpress')) deal(list, '<button data-testid="merchantOfferListAddButton">+</button>');
+  if (at('bankofamerica')) deal(list, '<button class="add-deal">Add</button>');
+  if (at('citi')) {
+    const host = document.createElement('div');
+    list.append(host);
+    deal(host.attachShadow({mode: 'open'}), '<button>Enroll in Offer</button>');
+  }
+  if (at('wellsfargo') || at('usbank')) deal(list, '<button>Activate</button>');
+}
+if (at('bankofamerica')) {          // deals that expire 4 hours after activation
+  const no = () => wrong.push('Daily Essentials');
+  deal(list, '<p>Daily Essentials</p><button class="add-deal">Add</button>', no);
+  const section = document.createElement('section');
+  section.innerHTML = '<h2>Daily Essentials</h2>';
+  list.append(section);
+  for (let i = 0; i < 2; i++) deal(section, '<p>Coffee</p><button class="add-deal">Add</button>', no);
+}
+</script>
